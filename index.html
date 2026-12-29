@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Agent Town</title>
+<meta name="claude:search" content="A 3D rainy New Year’s Eve neon city seen from above, with detailed skyscrapers, a great wall, searchlights and fireworks. Drag to orbit, pinch to zoom, and tap the vacant agent towers.">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#090814;color-scheme:dark;font-family:system-ui,sans-serif}
+canvas{display:block;touch-action:none}
+div{position:fixed;left:0;right:0;text-align:center;color:#e8ecff;pointer-events:none}
+#top{top:0;padding:calc(12px + env(safe-area-inset-top,0px)) 8px 0;color:#ffc44d;font-weight:700;font-size:18px}
+#info{bottom:0;padding:12px 12px calc(12px + env(safe-area-inset-bottom,0px));background:#0b0d1ad9;font-size:14px}
+</style></head><body>
+<div id="top"></div><div id="info">Drag to spin, pinch to zoom, tap a neon tower.</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+let cryptoText='Crypto Bot: no status yet. It appears after the bot next runs.';
+function loadStatus(){
+  fetch('status.json?t='+Date.now(),{cache:'no-store'}).then(r=>r.json()).then(s=>{
+    if(!s.updated)return;
+    const when=new Date(s.updated),old=Date.now()-when>36*3600e3;
+    const coins=s.coins.map(c=>c.error?c.name+': error, check the log':c.holding?`${c.name}: holding (${c.change>=0?'+':''}${c.change}% before fees)`:`${c.name}: waiting to buy above $${Math.round(c.buy_above).toLocaleString('en-US')}`);
+    cryptoText=`Crypto Bot (paper). ${coins.join('. ')}. ${old?'OUT OF DATE, last update':'Updated'} ${when.toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}. Real money: $0`;
+  }).catch(()=>{});
+}
+loadStatus();setInterval(loadStatus,300000);
+const T=THREE,scene=new T.Scene();scene.background=new T.Color(0x090814);scene.fog=new T.FogExp2(0x140f2a,.0045);
+const cam=new T.PerspectiveCamera(45,1,1,900),ren=new T.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,2));document.body.appendChild(ren.domElement);
+scene.add(new T.HemisphereLight(0x7f8cff,0x0a0810,.7));
+const moon=new T.DirectionalLight(0x9db4ff,.5);moon.position.set(-60,100,40);scene.add(moon);
+const R=(a,b)=>a+Math.random()*(b-a),neon=[0x27e6ff,0xff2e93,0xffc44d,0x8b5cff,0x3dffa2];
+function windows(col,lit){
+  const c=document.createElement('canvas');c.width=64;c.height=128;const g=c.getContext('2d');
+  g.fillStyle='#10121f';g.fillRect(0,0,64,128);
+  for(let y=4;y<128;y+=8)for(let x=4;x<64;x+=10){g.fillStyle=Math.random()<lit?col:'#1d2136';g.fillRect(x,y,6,4)}
+  return new T.CanvasTexture(c);
+}
+const skins=['#ffd58a','#9fdcff','#c9b6ff'].map(c=>{const t=windows(c,.22);return new T.MeshLambertMaterial({map:t,emissiveMap:t,emissive:0x777777})});
+function box(w,h,d,m,x,y,z,parent=scene){const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);parent.add(o);return o}
+const flat=c=>new T.MeshLambertMaterial({color:c}),glow=c=>new T.MeshBasicMaterial({color:c});
+const dark=flat(0x171a2b);
+function tower(x,z,w,h,mat,trim){
+  const g=new T.Group();g.position.set(x,0,z);scene.add(g);
+  let y=0,s=w;
+  [.55,.3,.15].forEach(p=>{const th=h*p;box(s,th,s,mat,0,y+th/2,0,g);y+=th;box(s+.5,.5,s+.5,trim?glow(trim):dark,0,y,0,g);s*=.72});
+  box(s*.5,1.5,s*.5,dark,s*.2,y+.9,0,g);box(.25,h*.18,.25,dark,0,y+h*.09,0,g);box(.6,.6,.6,glow(trim||0xff3344),0,y+h*.18,0,g);
+  if(trim)[-1,1].forEach(a=>[-1,1].forEach(b=>box(.3,h*.55,.3,glow(trim),a*w/2,h*.275,b*w/2,g)));
+  return g;
+}
+box(260,1,260,flat(0x0b0d17),0,-.5,0);
+for(let i=-4;i<=4;i++){box(240,.1,.3,glow(0x23305c),0,.05,i*20+10);box(.3,.1,240,glow(0x23305c),i*20+10,.05,0)}
+const spots=[[0,0,62],[-40,0,44],[40,0,48],[0,40,36],[0,-40,52]],mine=[];
+for(let i=-4;i<=4;i++)for(let k=-4;k<=4;k++){
+  const x=i*20,z=k*20;if(spots.some(s=>s[0]==x&&s[1]==z))continue;
+  const far=Math.hypot(i,k);
+  for(let n=0;n<(far<2?1:2);n++)tower(x+(n?4:-3),z+(n?-4:3),R(5,8),R(8,far<3?14:36),skins[Math.random()*3|0]);
+}
+spots.forEach(([x,z,h],i)=>{const g=tower(x,z,12,h,skins[i%3],neon[i]);g.userData.n=i+1;mine.push(g);box(16,.6,16,flat(0x222640),x,.3,z)});
+{const c=document.createElement('canvas');c.width=256;c.height=96;const g=c.getContext('2d');g.fillStyle='#0b0d1a';g.fillRect(0,0,256,96);g.strokeStyle='#ff2e93';g.lineWidth=6;g.strokeRect(3,3,250,90);g.fillStyle='#fff';g.textAlign='center';g.font='bold 34px sans-serif';g.fillText('SWING TRADER',128,42);g.font='24px sans-serif';g.fillStyle='#ffc44d';g.fillText('BACKTEST ONLY',128,76);const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),fog:false}));s.scale.set(28,10.5,1);s.position.set(-40,63,0);scene.add(s)}
+{const c=document.createElement('canvas');c.width=256;c.height=96;const g=c.getContext('2d');g.fillStyle='#0b0d1a';g.fillRect(0,0,256,96);g.strokeStyle='#3dffa2';g.lineWidth=6;g.strokeRect(3,3,250,90);g.fillStyle='#fff';g.textAlign='center';g.font='bold 34px sans-serif';g.fillText('CRYPTO BOT',128,42);g.font='24px sans-serif';g.fillStyle='#3dffa2';g.fillText('PAPER TRADING',128,76);const s=new T.Sprite(new T.SpriteMaterial({map:new T.CanvasTexture(c),fog:false}));s.scale.set(28,10.5,1);s.position.set(40,67,0);scene.add(s)}
+const wallM=flat(0x272a3a);
+[-1,1].forEach(s=>{box(216,26,5,wallM,0,13,s*108);box(5,26,216,wallM,s*108,13,0);box(216,.6,6,glow(0x5566aa),0,26,s*108);box(6,.6,216,glow(0x5566aa),s*108,26,0)});
+const beams=[[-105,-105],[105,-105],[105,105],[-105,105]].map(([x,z])=>{
+  const geo=new T.ConeGeometry(14,130,20,1,true);geo.rotateX(Math.PI);geo.translate(0,65,0);
+  const m=new T.Mesh(geo,new T.MeshBasicMaterial({color:0xaac8ff,transparent:true,opacity:.07,depthWrite:false,side:T.DoubleSide}));
+  m.position.set(x,26,z);scene.add(m);return m});
+const N=2500,rp=new Float32Array(N*6);
+for(let i=0;i<N;i++){const x=R(-120,120),y=R(0,130),z=R(-120,120);rp.set([x,y,z,x+.4,y+2.5,z],i*6)}
+const rg=new T.BufferGeometry();rg.setAttribute('position',new T.BufferAttribute(rp,3));
+const rain=new T.LineSegments(rg,new T.LineBasicMaterial({color:0x8fa8e0,transparent:true,opacity:.35}));scene.add(rain);
+let works=[];
+function burst(x=R(-70,70),y=R(65,95),z=R(-70,70)){
+  const p=new Float32Array(240),v=[];
+  for(let i=0;i<80;i++){p.set([x,y,z],i*3);const d=new T.Vector3(R(-1,1),R(-1,1),R(-1,1)).normalize().multiplyScalar(R(.2,.55));v.push(d)}
+  const g=new T.BufferGeometry();g.setAttribute('position',new T.BufferAttribute(p,3));
+  const m=new T.Points(g,new T.PointsMaterial({color:neon[Math.random()*5|0],size:1.3,transparent:true}));scene.add(m);works.push({m,v});
+}
+let ang=.7,tilt=.95,dist=190,auto=true,last,gap=0,moved=0;const ptr=new Map();
+const el=ren.domElement,ray=new T.Raycaster();
+el.onpointerdown=e=>{ptr.set(e.pointerId,e);el.setPointerCapture(e.pointerId);auto=false;if(ptr.size==1)moved=0;last=e;gap=0};
+el.onpointermove=e=>{
+  if(!ptr.has(e.pointerId))return;ptr.set(e.pointerId,e);
+  if(ptr.size>1){const [a,b]=[...ptr.values()],g=Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);if(gap)dist=Math.max(60,Math.min(300,dist*gap/g));gap=g;moved=99;return}
+  const dx=e.clientX-last.clientX,dy=e.clientY-last.clientY;moved+=Math.abs(dx)+Math.abs(dy);
+  ang-=dx*.006;tilt=Math.max(.35,Math.min(1.4,tilt-dy*.004));last=e;
+};
+el.onpointercancel=e=>ptr.delete(e.pointerId);
+el.onpointerup=e=>{
+  ptr.delete(e.pointerId);gap=0;if(ptr.size){last=[...ptr.values()][0];return}
+  if(moved>8)return;
+  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam);
+  const hit=ray.intersectObjects(mine,true)[0];if(!hit)return;
+  const g=hit.object.parent;document.getElementById('info').textContent=g.userData.n==1?'Instinct Tower (center). Manual updates, no report yet. Bank: $0':g.userData.n==2?'Swing Trader: backtest +28.8% (2024-26) vs +66.6% holding. Not live. Bank: $0':g.userData.n==3?cryptoText:`Tower ${g.userData.n}: vacant. No agent assigned. Bank: $0`;
+  burst(g.position.x,80,g.position.z);
+};
+el.onwheel=e=>dist=Math.max(60,Math.min(300,dist+e.deltaY*.2));
+function size(){cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)}
+addEventListener('resize',size);size();if(innerWidth<innerHeight)dist=260;
+setInterval(()=>{if(!document.hidden)burst()},1400);
+setInterval(()=>{const s=Math.max(0,(new Date(2027,0,1)-Date.now())/1000|0);document.getElementById('top').textContent=s?`NEW YEAR IN ${s/86400|0}d ${s/3600%24|0}h ${s/60%60|0}m ${s%60}s`:'HAPPY NEW YEAR'},500);
+(function loop(t=0){
+  requestAnimationFrame(loop);if(auto)ang+=.0012;
+  cam.position.set(Math.sin(ang)*Math.sin(tilt)*dist,Math.cos(tilt)*dist+15,Math.cos(ang)*Math.sin(tilt)*dist);cam.lookAt(0,18,0);
+  beams.forEach((b,i)=>{b.rotation.z=Math.sin(t/1700+i*2)*.5;b.rotation.x=Math.cos(t/2100+i)*.4});
+  for(let i=1;i<N*6;i+=3){rp[i]-=1.6;if(rp[i]<0)rp[i]+=130}rg.attributes.position.needsUpdate=true;
+  works=works.filter(w=>{const a=w.m.geometry.attributes.position;w.v.forEach((v,i)=>{v.y-=.004;a.array[i*3]+=v.x;a.array[i*3+1]+=v.y;a.array[i*3+2]+=v.z});a.needsUpdate=true;w.m.material.opacity-=.011;
+    if(w.m.material.opacity>0)return true;scene.remove(w.m);w.m.geometry.dispose();w.m.material.dispose();return false});
+  ren.render(scene,cam);
+})();
+</script></body></html>
